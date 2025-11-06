@@ -1,7 +1,9 @@
 import os
 import logging
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+import shutil
+import asyncio
 from fastapi.responses import JSONResponse, Response
 from typing import List, Optional, Dict, Any, Literal
 import json
@@ -9,6 +11,8 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 import google.generativeai as genai
 import asyncio
+import uuid
+import zipfile
 
 # Configure logging
 from api.logging_config import setup_logging
@@ -399,6 +403,49 @@ app.add_api_route("/chat/completions/stream", chat_completions_stream, methods=[
 
 # Add the WebSocket endpoint
 app.add_websocket_route("/ws/chat", handle_websocket_chat)
+
+UPLOAD_DIR = "/tmp/deepwiki_uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+async def cleanup_directory(path: str, delay: int):
+    """
+    Remove a directory after a specified delay.
+    """
+    await asyncio.sleep(delay)
+    try:
+        shutil.rmtree(path)
+        logger.info(f"Successfully cleaned up directory: {path}")
+    except Exception as e:
+        logger.error(f"Error cleaning up directory {path}: {e}")
+
+@app.post("/upload")
+async def upload_file(file: UploadFile = File(...)):
+    """
+    Upload a file to the server.
+    """
+    try:
+        # Create a unique directory for the upload
+        upload_id = str(uuid.uuid4())
+        repo_path = os.path.join(UPLOAD_DIR, upload_id)
+        os.makedirs(repo_path, exist_ok=True)
+
+        file_path = os.path.join(repo_path, file.filename)
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        # If it's a zip file, extract it
+        if file.filename.endswith(".zip"):
+            with zipfile.ZipFile(file_path, 'r') as zip_ref:
+                zip_ref.extractall(repo_path)
+            os.remove(file_path)  # Remove the zip file after extraction
+
+        # Schedule cleanup of the temporary directory
+        asyncio.create_task(cleanup_directory(repo_path, delay=3600))  # Cleanup after 1 hour
+
+        return {"repo_path": repo_path}
+    except Exception as e:
+        logger.error(f"Error uploading file: {e}")
+        raise HTTPException(status_code=500, detail="Failed to upload file")
 
 # --- Wiki Cache Helper Functions ---
 

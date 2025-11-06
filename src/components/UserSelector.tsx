@@ -30,6 +30,8 @@ interface ModelSelectorProps {
   setIsCustomModel: (value: boolean) => void;
   customModel: string;
   setCustomModel: (value: string) => void;
+  baseUrl: string;
+  setBaseUrl: (value: string) => void;
 
   // File filter configuration
   showFileFilters?: boolean;
@@ -52,6 +54,8 @@ export default function UserSelector({
   setIsCustomModel,
   customModel,
   setCustomModel,
+  baseUrl,
+  setBaseUrl,
 
   // File filter configuration
   showFileFilters = false,
@@ -297,6 +301,21 @@ next.config.js
         </div>
 
         {/* Model Selection - consistent height regardless of type */}
+        {provider === 'databricks' && (
+          <div>
+            <label htmlFor="base-url-input" className="block text-xs font-medium text-[var(--foreground)] mb-1.5">
+              {t.form?.baseUrl || 'Base URL'}
+            </label>
+            <input
+              id="base-url-input"
+              type="text"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder={t.form?.baseUrlPlaceholder || 'Enter the base URL for your Databricks model'}
+              className="input-japanese block w-full px-2.5 py-1.5 text-sm rounded-md bg-transparent text-[var(--foreground)] focus:outline-none focus:border-[var(--accent-primary)]"
+            />
+          </div>
+        )}
         <div>
           <label htmlFor={isCustomModel ? "custom-model-input" : "model-dropdown"} className="block text-xs font-medium text-[var(--foreground)] mb-1.5">
             {t.form?.modelSelection || 'Model Selection'}

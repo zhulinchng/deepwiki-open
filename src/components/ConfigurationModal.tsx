@@ -30,6 +30,8 @@ interface ConfigurationModalProps {
   setIsCustomModel: (value: boolean) => void;
   customModel: string;
   setCustomModel: (value: string) => void;
+  baseUrl: string;
+  setBaseUrl: (value: string) => void;
 
   // Platform selection
   selectedPlatform: 'github' | 'gitlab' | 'bitbucket';
@@ -77,6 +79,8 @@ export default function ConfigurationModal({
   setIsCustomModel,
   customModel,
   setCustomModel,
+  baseUrl,
+  setBaseUrl,
   selectedPlatform,
   setSelectedPlatform,
   accessToken,
@@ -219,6 +223,8 @@ export default function ConfigurationModal({
                 setIsCustomModel={setIsCustomModel}
                 customModel={customModel}
                 setCustomModel={setCustomModel}
+                baseUrl={baseUrl}
+                setBaseUrl={setBaseUrl}
                 showFileFilters={true}
                 excludedDirs={excludedDirs}
                 setExcludedDirs={setExcludedDirs}

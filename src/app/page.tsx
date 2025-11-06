@@ -126,6 +126,7 @@ export default function Home() {
   const [model, setModel] = useState<string>('');
   const [isCustomModel, setIsCustomModel] = useState<boolean>(false);
   const [customModel, setCustomModel] = useState<string>('');
+  const [baseUrl, setBaseUrl] = useState<string>('');
 
   // Wiki type state - default to comprehensive view
   const [isComprehensiveView, setIsComprehensiveView] = useState<boolean>(true);
@@ -139,6 +140,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState<string>(language);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   // Authentication state
   const [authRequired, setAuthRequired] = useState<boolean>(false);
@@ -245,23 +247,40 @@ export default function Home() {
     return { owner, repo, type, fullPath, localPath };
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+      setRepositoryInput(file.name); // Set the repository input to the file name
+    } else {
+      setSelectedFile(null);
+      setRepositoryInput(''); // Clear the repository input if no file is selected
+    }
+  };
+
   // State for configuration modal
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Parse repository input to validate
-    const parsedRepo = parseRepositoryInput(repositoryInput);
+    if (selectedFile) {
+      // If a file is selected, open the configuration modal directly
+      setError(null);
+      setIsConfigModalOpen(true);
+    } else {
+      // Parse repository input to validate
+      const parsedRepo = parseRepositoryInput(repositoryInput);
 
-    if (!parsedRepo) {
-      setError('Invalid repository format. Use "owner/repo", GitHub/GitLab/BitBucket URL, or a local folder path like "/path/to/folder" or "C:\\path\\to\\folder".');
-      return;
+      if (!parsedRepo) {
+        setError('Invalid repository format. Use "owner/repo", GitHub/GitLab/BitBucket URL, or a local folder path like "/path/to/folder" or "C:\\path\\to\\folder".');
+        return;
+      }
+
+      // If valid, open the configuration modal
+      setError(null);
+      setIsConfigModalOpen(true);
     }
-
-    // If valid, open the configuration modal
-    setError(null);
-    setIsConfigModalOpen(true);
   };
 
   const validateAuthCode = async () => {
@@ -290,10 +309,9 @@ export default function Home() {
   };
 
   const handleGenerateWiki = async () => {
-
     // Check authorization code
     const validation = await validateAuthCode();
-    if(!validation) {
+    if (!validation) {
       setError(`Failed to validate the authorization code`);
       console.error(`Failed to validate the authorization code`);
       setIsConfigModalOpen(false);
@@ -304,6 +322,34 @@ export default function Home() {
     if (isSubmitting) {
       console.log('Form submission already in progress, ignoring duplicate click');
       return;
+    }
+
+    setIsSubmitting(true);
+
+    let localPath;
+
+    if (selectedFile) {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const response = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          throw new Error('File upload failed.');
+        }
+
+        const data = await response.json();
+        localPath = data.repoPath;
+      } catch (error) {
+        console.error('Error uploading file:', error);
+        setError('Failed to upload file.');
+        setIsSubmitting(false);
+        return;
+      }
     }
 
     try {
@@ -330,18 +376,16 @@ export default function Home() {
       console.error('Error saving config to localStorage:', error);
     }
 
-    setIsSubmitting(true);
-
     // Parse repository input
     const parsedRepo = parseRepositoryInput(repositoryInput);
 
-    if (!parsedRepo) {
+    if (!parsedRepo && !selectedFile) {
       setError('Invalid repository format. Use "owner/repo", GitHub/GitLab/BitBucket URL, or a local folder path like "/path/to/folder" or "C:\\path\\to\\folder".');
       setIsSubmitting(false);
       return;
     }
 
-    const { owner, repo, type, localPath } = parsedRepo;
+    const { owner, repo, type } = parsedRepo || { owner: 'local', repo: selectedFile?.name.replace(/\.[^/.]+$/, "") || 'repository', type: 'local' };
 
     // Store tokens in query params if they exist
     const params = new URLSearchParams();
@@ -349,10 +393,12 @@ export default function Home() {
       params.append('token', accessToken);
     }
     // Always include the type parameter
-    params.append('type', (type == 'local' ? type : selectedPlatform) || 'github');
+    params.append('type', localPath ? 'local' : (type === 'local' ? type : selectedPlatform) || 'github');
     // Add local path if it exists
     if (localPath) {
       params.append('local_path', encodeURIComponent(localPath));
+    } else if (parsedRepo?.localPath) {
+      params.append('local_path', encodeURIComponent(parsedRepo.localPath));
     } else {
       params.append('repo_url', encodeURIComponent(repositoryInput));
     }
@@ -361,6 +407,9 @@ export default function Home() {
     params.append('model', model);
     if (isCustomModel && customModel) {
       params.append('custom_model', customModel);
+    }
+    if (provider === 'databricks' && baseUrl) {
+      params.append('base_url', baseUrl);
     }
     // Add file filters configuration
     if (excludedDirs) {
@@ -414,6 +463,21 @@ export default function Home() {
           </div>
 
           <form onSubmit={handleFormSubmit} className="flex flex-col gap-3 w-full max-w-3xl">
+            {/* File Upload */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <input
+                  type="file"
+                  onChange={handleFileChange}
+                  className="input-japanese block w-full pl-10 pr-3 py-2.5 border-[var(--border-color)] rounded-lg bg-transparent text-[var(--foreground)] focus:outline-none focus:border-[var(--accent-primary)]"
+                />
+                {error && (
+                  <div className="text-[var(--highlight)] text-xs mt-1">
+                    {error}
+                  </div>
+                )}
+              </div>
+            </div>
             {/* Repository URL input and submit button */}
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
@@ -423,12 +487,8 @@ export default function Home() {
                   onChange={handleRepositoryInputChange}
                   placeholder={t('form.repoPlaceholder') || "owner/repo, GitHub/GitLab/BitBucket URL, or local folder path"}
                   className="input-japanese block w-full pl-10 pr-3 py-2.5 border-[var(--border-color)] rounded-lg bg-transparent text-[var(--foreground)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  disabled={!!selectedFile}
                 />
-                {error && (
-                  <div className="text-[var(--highlight)] text-xs mt-1">
-                    {error}
-                  </div>
-                )}
               </div>
               <button
                 type="submit"
@@ -458,6 +518,8 @@ export default function Home() {
             setIsCustomModel={setIsCustomModel}
             customModel={customModel}
             setCustomModel={setCustomModel}
+            baseUrl={baseUrl}
+            setBaseUrl={setBaseUrl}
             selectedPlatform={selectedPlatform}
             setSelectedPlatform={setSelectedPlatform}
             accessToken={accessToken}
